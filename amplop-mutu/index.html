@@ -62,27 +62,33 @@ hr{border:0;border-top:1px solid var(--line);width:100%;margin:0}
   <p class="sub">Simulasi pemeriksaan mutu barang: kertas putih adalah barang baik, kertas merah adalah barang cacat. Dipakai di Statistika Bisnis, pertemuan 10 dan 11.</p>
  </header>
 
- <section class="panel" id="setup">
-  <h2>Pengaturan amplop (dosen)</h2>
-  <p class="task">Pilih berapa kertas merah dari 10 kertas dalam amplop. Setelah dimulai, jumlahnya tidak terlihat sampai tombol <b>Tampilkan isi amplop</b> ditekan.</p>
+ <section class="panel" id="setup" hidden>
+  <h2>Pengaturan amplop (khusus dosen)</h2>
+  <p class="task">Pilih jumlah kertas merah dan tentukan <b>kode buka</b>. Mahasiswa yang memakai tautan di bawah tidak bisa melihat isi amplop dan tidak bisa menggantinya. Mereka baru bisa melihat isinya setelah Anda memberi kode buka.</p>
   <div class="row">
    <label class="sw" for="nred">Kertas merah: <b id="nredv">2</b> dari 10</label>
    <input id="nred" type="range" min="1" max="5" value="2" aria-label="Jumlah kertas merah">
   </div>
-  <div class="row"><button class="btn" id="go">Mulai, isi amplop dirahasiakan</button><button class="btn alt" id="rnd">Acak (rahasia juga bagi dosen)</button></div>
+  <div class="row"><label class="sw" for="kodebuka">Kode buka:</label><input id="kodebuka" type="text" maxlength="12" autocomplete="off" aria-label="Kode buka"><button class="btn alt" id="newk">Kode baru</button></div>
+  <p class="note">Beri tahu kode buka ke mahasiswa lewat chat hanya setelah semua menebak.</p>
+  <div class="row"><button class="btn" id="go">Mulai, isi amplop dirahasiakan</button><button class="btn alt" id="rnd">Acak jumlah merah</button></div>
   <hr>
-  <p class="task"><b>Untuk kelas daring:</b> bagikan tautan ini. Mahasiswa yang membukanya langsung mendapat amplop dengan isi yang sama, tanpa melihat jumlah merahnya.</p>
+  <p class="task"><b>Tautan untuk mahasiswa</b> (sudah membawa amplop ini dalam bentuk terkunci):</p>
   <div class="code" id="link" tabindex="0"></div>
   <div class="row"><button class="btn alt" id="copy">Salin tautan</button><span class="note" id="copied"></span></div>
-  <hr>
-  <p class="task"><b>Punya kode dari dosen?</b> Masukkan kode di sini (jika tautan di atas tidak membuka amplop otomatis).</p>
-  <div class="row"><label class="sw" for="codein" style="position:absolute;left:-9999px">Kode amplop</label><input id="codein" type="text" placeholder="contoh: mz" maxlength="4" autocomplete="off"><button class="btn alt" id="codego">Mulai dengan kode</button><span class="note" id="codemsg"></span></div>
-  <p class="note">Kode untuk amplop ini: <b id="codeshow"></b></p>
+ </section>
+
+ <section class="panel" id="landing" hidden>
+  <h2>Amplop belum dibuka</h2>
+  <p class="task">Buka tautan yang dibagikan dosen. Bila tautannya tidak membuka amplop otomatis, tempel tautan itu di sini.</p>
+  <div class="row"><label class="sw" for="pasted" style="position:absolute;left:-9999px">Tautan dari dosen</label><input id="pasted" type="text" style="width:min(420px,100%)" placeholder="tempel tautan dari dosen" autocomplete="off"><button class="btn" id="pastego">Buka amplop</button><span class="note" id="pastemsg"></span></div>
  </section>
 
  <div id="app" class="wrap" style="gap:16px" hidden>
   <div class="panel" style="gap:10px">
-   <div class="status"><span class="badge" id="badge">Isi amplop dirahasiakan</span><span class="row"><button class="btn alt" id="reveal">Tampilkan isi amplop</button><button class="btn alt" id="back">Ganti amplop</button></span></div>
+   <div class="status"><span class="badge" id="badge">Isi amplop dirahasiakan</span><span class="row" id="dctl"><button class="btn alt" id="reveal">Tampilkan isi amplop</button><button class="btn alt" id="back">Kembali ke pengaturan</button></span></div>
+   <div class="row" id="mctl" hidden><label class="sw" for="unl" style="position:absolute;left:-9999px">Kode buka dari dosen</label><input id="unl" type="text" placeholder="kode buka dari dosen" maxlength="12" autocomplete="off"><button class="btn alt" id="unlbtn">Tampilkan isi amplop</button><span class="note" id="unlmsg"></span></div>
+   <p class="note" id="kinfo" hidden></p>
    <div class="env" id="env" aria-hidden="true"></div>
    <p class="note" id="envnote">Ada 10 kertas dalam amplop. Berapa yang merah? Tebak dari hasil pengambilan, lalu tampilkan isinya.</p>
   </div>
@@ -125,13 +131,19 @@ hr{border:0;border-top:1px solid var(--line);width:100%;margin:0}
 var $=function(i){return document.getElementById(i)};
 var NS="http://www.w3.org/2000/svg";
 var N=10,nred=2,revealed=false,playing=false;
-var CODES={1:"kd",2:"mz",3:"ra",4:"vt",5:"qw"};
+var mode="dosen",knownH=0;
+function fnv(t){var h=0x811c9dc5;for(var i=0;i<t.length;i++){h^=t.charCodeAt(i);h=Math.imul(h,0x01000193)>>>0}return h>>>0}
+function norm(k){return (k||"").toLowerCase().replace(/\s+/g,"")}
+function kh(k){return fnv(norm(k)+"|amplop-mutu")}
+function hex8(h){return ("00000000"+h.toString(16)).slice(-8)}
+function enc(n,h){return hex8(h)+(((n-1+(h%5))%5)+1)}
+function dec(p){var m=/^([0-9a-f]{8})([1-5])$/.exec(p||"");if(!m)return null;var h=parseInt(m[1],16)>>>0;var d=+m[2];return {h:h,n:((d-1-(h%5)+10)%5)+1}}
+function newKode(){var a="abcdefghjkmnpqrstuvwxyz23456789",r="";for(var i=0;i<5;i++)r+=a.charAt(Math.floor(Math.random()*a.length));return r}
 function fmt(x,d){return x.toFixed(d).replace(".",",")}
 function el(tag,attrs,txt){var e=document.createElementNS(NS,tag);for(var k in attrs)e.setAttribute(k,attrs[k]);if(txt!=null)e.textContent=txt;return e}
 function css(v){return getComputedStyle(document.documentElement).getPropertyValue(v).trim()}
 function comb(n,k){var r=1;for(var i=1;i<=k;i++)r=r*(n-k+i)/i;return Math.round(r)}
 function pmf(x){var p=nred/N;return comb(10,x)*Math.pow(p,x)*Math.pow(1-p,10-x)}
-function codeToN(c){c=(c||"").toLowerCase().replace(/[^a-z]/g,"");for(var k in CODES)if(CODES[k]===c)return +k;return 0}
 var s1,s2,s3;
 function reset1(){s1={n:0,k:0,hist:[]}}
 function reset2(){s2={n:0,a:0,b:0}}
@@ -139,9 +151,9 @@ function reset3(){s3={n:0,c:[0,0,0,0,0,0,0,0,0,0,0],sum:0}}
 function resetAll(){reset1();reset2();reset3();$("lasttxt").textContent="Belum ada pengambilan.";$("chip1").style.background=css("--chip");$("lasttxt2").textContent="Belum ada percobaan.";$("lasttxt3").textContent="Belum ada putaran."}
 reset1();reset2();reset3();
 function drawEnv(){var e=$("env");e.innerHTML="";for(var i=0;i<N;i++){var d=document.createElement("div");d.className="sheet "+(revealed?((i<nred?"r":"w")+" open"):"");e.appendChild(d)}
- $("badge").textContent=revealed?"Isi amplop: "+nred+" merah, "+(N-nred)+" putih":"Isi amplop dirahasiakan";
+ $("badge").textContent=revealed?"Isi amplop: "+nred+" merah, "+(N-nred)+" putih":(mode==="mhs"?"Isi amplop dikunci oleh dosen":"Isi amplop dirahasiakan");
  $("reveal").textContent=revealed?"Sembunyikan isi amplop":"Tampilkan isi amplop";
- $("envnote").textContent=revealed?"Kertas merah ditandai dengan warna merah. Cocokkan dengan tebakan kelas.":"Ada 10 kertas dalam amplop. Berapa yang merah? Tebak dari hasil pengambilan, lalu tampilkan isinya."}
+ $("envnote").textContent=revealed?"Kertas merah ditandai dengan warna merah. Cocokkan dengan tebakan kelas.":(mode==="mhs"?"Ada 10 kertas dalam amplop. Berapa yang merah? Tebak dari hasil pengambilan. Dosen akan memberi kode buka setelah semua menebak.":"Ada 10 kertas dalam amplop. Berapa yang merah? Tebak dari hasil pengambilan, lalu tampilkan isinya.")}
 function chart1(){var svg=$("c1");svg.innerHTML="";var W=640,H=260,L=44,R=12,T=14,B=30,w=W-L-R,h=H-T-B;
  for(var g=0;g<=5;g++){var y=T+h-g/5*h;svg.appendChild(el("line",{x1:L,x2:W-R,y1:y,y2:y,class:"gl"}));svg.appendChild(el("text",{x:L-6,y:y+4,"text-anchor":"end",class:"ax"},fmt(g/5,1)))}
  var n=s1.hist.length,xm=Math.max(20,n);
@@ -183,10 +195,15 @@ function upd3(){$("s3n").textContent=s3.n;$("s3m").textContent=s3.n?fmt(s3.sum/s
 function draw3(m){var x=0;for(var i=0;i<m;i++){x=0;for(var j=0;j<10;j++)if(Math.random()<nred/N)x++;s3.c[x]++;s3.sum+=x;s3.n++}
  $("lasttxt3").textContent=m===1?"Putaran ke-"+s3.n+": "+x+" kertas merah dari 10.":"Total "+s3.n+" putaran.";upd3()}
 function renderAll(){drawEnv();upd1();upd2();upd3()}
-function start(n){nred=n;revealed=false;playing=true;resetAll();$("setup").hidden=true;$("app").hidden=false;renderAll();show(0)}
-function toSetup(){playing=false;revealed=false;$("app").hidden=true;$("setup").hidden=false;refreshSetup()}
+function start(n,md,h){nred=n;mode=md;knownH=h||0;revealed=false;playing=true;resetAll();$("setup").hidden=true;$("landing").hidden=true;$("app").hidden=false;
+ $("dctl").hidden=md!=="dosen";$("mctl").hidden=md!=="mhs";$("unl").value="";$("unlmsg").textContent="";
+ var ki=$("kinfo");ki.hidden=md!=="dosen";if(md==="dosen")ki.textContent="Kode buka untuk mahasiswa: "+norm($("kodebuka").value)+" (jangan dibagikan sebelum semua menebak)";
+ renderAll();show(0)}
+function toSetup(){playing=false;revealed=false;$("app").hidden=true;$("landing").hidden=true;$("setup").hidden=false;refreshSetup()}
+function toLanding(){playing=false;$("app").hidden=true;$("setup").hidden=true;$("landing").hidden=false}
 function base(){return location.href.split("#")[0]}
-function refreshSetup(){var n=+$("nred").value;$("nredv").textContent=n;$("link").textContent=base()+"#amplop-"+CODES[n];$("codeshow").textContent=CODES[n];$("copied").textContent=""}
+function curH(){return kh($("kodebuka").value||"x")}
+function refreshSetup(){var n=+$("nred").value;$("nredv").textContent=n;$("link").textContent=base()+"#amplop-"+enc(n,curH());$("copied").textContent=""}
 // wiring
 document.querySelectorAll("[data-a]").forEach(function(b){b.onclick=function(){draw1(+b.dataset.a)}});
 document.querySelectorAll("[data-b]").forEach(function(b){b.onclick=function(){draw2(+b.dataset.b)}});
@@ -194,22 +211,26 @@ document.querySelectorAll("[data-c]").forEach(function(b){b.onclick=function(){d
 $("r1").onclick=function(){reset1();$("lasttxt").textContent="Belum ada pengambilan.";$("chip1").style.background=css("--chip");upd1()};
 $("r2").onclick=function(){reset2();$("lasttxt2").textContent="Belum ada percobaan.";upd2()};
 $("r3").onclick=function(){reset3();$("lasttxt3").textContent="Belum ada putaran.";upd3()};
-$("reveal").onclick=function(){revealed=!revealed;renderAll()};
+$("reveal").onclick=function(){if(mode!=="dosen")return;revealed=!revealed;renderAll()};
 $("back").onclick=toSetup;
 $("nred").oninput=refreshSetup;
-$("go").onclick=function(){start(+$("nred").value)};
-$("rnd").onclick=function(){start(1+Math.floor(Math.random()*5))};
+$("go").onclick=function(){if(!norm($("kodebuka").value)){$("kodebuka").value=newKode();refreshSetup()}start(+$("nred").value,"dosen")};
+$("rnd").onclick=function(){$("nred").value=1+Math.floor(Math.random()*5);refreshSetup();$("go").click()};
+$("kodebuka").oninput=refreshSetup;
+$("newk").onclick=function(){$("kodebuka").value=newKode();refreshSetup()};
 $("copy").onclick=function(){var t=$("link").textContent;var ok=function(){$("copied").textContent="Tautan disalin."};var no=function(){var r=document.createRange();r.selectNodeContents($("link"));var s=getSelection();s.removeAllRanges();s.addRange(r);$("copied").textContent="Salin manual: tautan sudah terpilih."};
  try{navigator.clipboard.writeText(t).then(ok,no)}catch(e){no()}};
-$("codego").onclick=function(){var n=codeToN($("codein").value);if(n)start(n);else $("codemsg").textContent="Kode tidak dikenal."};
-$("codein").onkeydown=function(e){if(e.key==="Enter")$("codego").click()};
+$("unlbtn").onclick=function(){if(mode!=="mhs")return;if(kh($("unl").value)===knownH){revealed=true;$("mctl").hidden=true;renderAll()}else{$("unlmsg").textContent="Kode buka salah."}};
+$("unl").onkeydown=function(e){if(e.key==="Enter")$("unlbtn").click()};
+$("pastego").onclick=function(){var m=/#amplop-([0-9a-f]{8}[1-5])/.exec($("pasted").value||"")||/^([0-9a-f]{8}[1-5])$/.exec(($("pasted").value||"").trim());var d=m&&dec(m[1]);if(d)start(d.n,"mhs",d.h);else $("pastemsg").textContent="Tautan tidak dikenali."};
 var tabs=["t1","t2","t3"];
 function show(i){tabs.forEach(function(t,j){$(t).setAttribute("aria-selected",j===i?"true":"false");$("p"+(j+1)).hidden=j!==i});if(i===0)chart1();if(i===1)chart2();if(i===2)chart3()}
 tabs.forEach(function(t,i){$(t).onclick=function(){show(i)}});
-function fromHash(){var m=/^#amplop-([a-z]+)$/.exec(location.hash||"");if(m){var n=codeToN(m[1]);if(n){start(n);return true}}return false}
+function fromHash(){var hs=location.hash||"";var m=/^#amplop-([0-9a-f]{8}[1-5])$/.exec(hs);if(m){var d=dec(m[1]);if(d){start(d.n,"mhs",d.h);return true}}
+ if(hs==="#dosen"){$("kodebuka").value=$("kodebuka").value||newKode();toSetup();return true}
+ toLanding();return false}
 window.addEventListener("hashchange",function(){fromHash()});
-refreshSetup();
-if(!fromHash()){$("setup").hidden=false}
+refreshSetup();fromHash();
 window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change",function(){if(playing){chart1();chart2();chart3()}});
 })();
 </script>
